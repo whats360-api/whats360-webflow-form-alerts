@@ -2,13 +2,16 @@
 
 A Webflow Data Client that sends a WhatsApp alert when a configured Webflow form is submitted. Each installation uses its own Whats360 API token and linked device. This repository documents the isolated live review environment, not a Marketplace listing or a general release.
 
+**دليل المستخدم الكامل (عربي، 18 صفحة، بسكرينات حقيقية لكل شاشة):** [Whats360-Order-Alerts-Webflow-AR.pdf](docs/pdf/Whats360-Order-Alerts-Webflow-AR.pdf) · [تحميل مباشر](https://raw.githubusercontent.com/whats360-api/whats360-webflow-form-alerts/main/docs/pdf/Whats360-Order-Alerts-Webflow-AR.pdf)
+
 ## Start here
 
 1. [App manifest](manifest.json)
-2. Screen guides: [connection](docs/screens/connection.md), [delivery settings](docs/screens/settings.md), [WhatsApp replies](docs/screens/replies.md), and [test delivery and disconnect](docs/screens/delivery-test.md), and [uninstall and retention](docs/screens/uninstall-and-retention.md)
+2. Screen guides: [connection](docs/screens/connection.md), [delivery settings](docs/screens/settings.md), [WhatsApp replies](docs/screens/replies.md), and [test delivery and disconnect](docs/screens/delivery-test.md), and [uninstall and retention](docs/screens/uninstall-and-retention.md). كل الشاشات بشرح عربي في [docs/screens/ar.md](docs/screens/ar.md).
 3. User guide: [English](docs/in-app-guide.en.md) · [العربية](docs/in-app-guide.ar.md)
-4. [Test implementation and evidence status](docs/form-delivery-status.md)
-5. [Publish log](docs/publish-log.md)
+4. User guide PDF: [Arabic, 18 pages](docs/pdf/Whats360-Order-Alerts-Webflow-AR.pdf) with real screenshots of every screen, plus [its source](docs/pdf/Whats360-Order-Alerts-Webflow-guide-source.zip) (HTML and figures)
+5. [Test implementation and evidence status](docs/form-delivery-status.md)
+6. [Publish log](docs/publish-log.md)
 
 ## What is verified
 
@@ -24,3 +27,18 @@ The [English in-app guide](https://whats360-webflow-oauth.pages.dev/guide) and [
 Run `npm test` and `npm run build` with Node 22. Apply the numbered SQL migrations to a dedicated Cloudflare D1 database and bind it to the separate Pages project as `OAUTH_DB`. Set the placeholders in `.env.example` using encrypted environment secrets where applicable. The user-facing pages and API are served by the compiled advanced-mode Worker under `dist/`. Set the precise callback URL in the Webflow app settings. Keep customer settings and encrypted credentials scoped to one site, never to a workspace. This project neither uses nor changes the WordPress relay.
 
 No credentials, production phone numbers, real installation IDs, or private account URLs belong in source exports. The app icon is sourced from this repository's `assets/` directory.
+
+## الشاشات في سطور
+
+| الشاشة | الوظيفة |
+| --- | --- |
+| كود المراجعة | شاشة الدخول لنسخة المراجعة. تكتب الكود اللي جالك من فريق Whats360. |
+| الصفحة الرئيسية | بتوريك حالة الاتصال بموقع Webflow، وفيها زر `Connect Webflow`. |
+| شاشة موافقة Webflow | Webflow بيسأل: تسيب التطبيق يقرأ النماذج والموقع، ويكتب إعدادات الموقع؟ |
+| تأكيد الاتصال | بيقول إن الموقع اتوصل، وإيه اللي محتاج تعمله بعده. |
+| إعدادات الإرسال | التوكن، رقم الواتساب، ورقم الجهاز، وقالب الرسالة. |
+| الردود | ردود الواتساب على التنبيهات (مقفولة في نسخة المراجعة). |
+| إيقاف التنبيهات وفصل الاتصال | إيقاف الإرسال، أو مسح التوكن، أو فصل الموقع من Webflow. |
+| استكشاف الأخطاء | أعراض كل مشكلة والحل، وتأكيد إن الإرسال مقفول في المراجعة. |
+
+التفاصيل الكاملة لكل شاشة بالعربي في [docs/screens/ar.md](docs/screens/ar.md)، وبالصور في دليل الـ PDF.
