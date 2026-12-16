@@ -1,0 +1,14 @@
+{
+  "name": "Whats360 Order Alerts",
+  "version": "0.1.0-review",
+  "platform": "Webflow",
+  "appType": "Data Client",
+  "status": "Review environment; live form-to-WhatsApp delivery proved once; not submitted",
+  "oauth": {"scopes": ["forms:read", "sites:read", "sites:write"], "grantTarget": "one site, no workspace"},
+  "routes": {"install": "/oauth/install", "callback": "/oauth/callback", "connection": "/connected", "settings": "/settings", "replies": "/replies", "guide": "/guide", "deliveryTest": "/form-delivery", "disconnect": "/disconnect"},
+  "provider": "Customer-supplied Whats360 API token and linked sender ID; no shared sender or token fallback",
+  "icon": "assets/marketplace-icon.png",
+  "localization": ["en", "ar"],
+  "outbound": "Single-use live proof; customer alerts disabled in review",
+  "inbound": "Authenticated view; ingestion disabled pending provider reply correlation"
+}
