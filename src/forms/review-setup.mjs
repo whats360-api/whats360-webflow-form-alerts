@@ -23,9 +23,10 @@ async function handleTestForms(request,env){
     }catch{return page('<h1>Delivery temporarily unavailable.</h1>',503);}
   }
   if(!await reviewAuthenticated(request,env))return showReviewForm(401);
-  const ready=validSettings(providerConfig(env));
+  const ready=env.WHATS360_TEST_ARMING_ENABLED==='1'&&validSettings(providerConfig(env));
   if(url.pathname==='/form-delivery'&&request.method==='GET'){
     const testKey=`review/${site}`;
+    await pruneDeliveryAudit(env.OAUTH_DB);
     const outcome=await env.OAUTH_DB.prepare("SELECT status, reason FROM form_delivery_attempts WHERE site_id=? ORDER BY (status IN ('sent','uncertain','failed','sending')) DESC, updated_at DESC LIMIT 1").bind(site).first();
     const budget=await env.OAUTH_DB.prepare('SELECT attempts_left FROM form_delivery_test_budget WHERE installation_id=?').bind(testKey).first();
     const webhook=await env.OAUTH_DB.prepare('SELECT webhook_id FROM form_delivery_webhooks WHERE site_id=?').bind(site).first();

@@ -5,7 +5,7 @@ A Webflow Data Client that sends a WhatsApp alert when a configured Webflow form
 ## Start here
 
 1. [App manifest](manifest.json)
-2. Screen guides: [connection](docs/screens/connection.md), [delivery settings](docs/screens/settings.md), [WhatsApp replies](docs/screens/replies.md), and [test delivery and disconnect](docs/screens/delivery-test.md)
+2. Screen guides: [connection](docs/screens/connection.md), [delivery settings](docs/screens/settings.md), [WhatsApp replies](docs/screens/replies.md), and [test delivery and disconnect](docs/screens/delivery-test.md), and [uninstall and retention](docs/screens/uninstall-and-retention.md)
 3. User guide: [English](docs/in-app-guide.en.md) · [العربية](docs/in-app-guide.ar.md)
 4. [Test implementation and evidence status](docs/form-delivery-status.md)
 5. [Publish log](docs/publish-log.md)

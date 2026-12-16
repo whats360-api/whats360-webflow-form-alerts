@@ -14,20 +14,12 @@ const cookie = (key, value, age) => `${key}=${value}; Path=/; Max-Age=${age}; Ht
 const post = (url, body) => [url, {method: 'POST', headers: {'Content-Type':'application/json', 'Accept':'application/json'}, body: JSON.stringify(body), redirect:'manual'}];
 const normalizeScopes = input => String(input ?? '').split(/[\s,]+/).filter(Boolean);
 
-export async function createWebflowOAuth(env, store, fetcher = (input, init) => globalThis.fetch(input, init), now = Date.now) {
-  const redirect = new URL(env.WEBFLOW_REDIRECT_URI);
-  const appUrl = new URL(env.APP_SUCCESS_URL);
-  const scopes = [...new Set(normalizeScopes(env.WEBFLOW_SCOPES))];
-  if (redirect.protocol !== 'https:' || appUrl.origin !== redirect.origin ||
-      [redirect, appUrl].some(url => url.username || url.password || url.search || url.hash) ||
-      redirect.pathname === appUrl.pathname || !env.WEBFLOW_CLIENT_ID || !env.WEBFLOW_CLIENT_SECRET ||
-      !scopes.length || !scopes.every(s => /^[a-z_]+:(read|write)$/.test(s)) ||
-      (!/^[a-f0-9]{64}$/i.test(env.TOKEN_KEY_HEX ?? '') && !/^[A-Za-z0-9]{48,128}$/.test(env.TOKEN_KEY ?? ''))) throw new Error('Missing or invalid OAuth configuration');
+export async function createOAuthTokenCipher(env){
+  if(!env.WEBFLOW_APPLICATION_ID&&!env.WEBFLOW_CLIENT_ID)throw new Error('App identity not configured');
+  if(!/^[a-f0-9]{64}$/i.test(env.TOKEN_KEY_HEX??'')&&!/^[A-Za-z0-9]{48,128}$/.test(env.TOKEN_KEY??''))throw new Error('Token key not configured');
   const rawKey = /^[a-f0-9]{64}$/i.test(env.TOKEN_KEY_HEX ?? '') ? unhex(env.TOKEN_KEY_HEX) : await crypto.subtle.digest('SHA-256', enc.encode(`whats360/token-v1/${env.TOKEN_KEY}`));
   const key = await crypto.subtle.importKey('raw', rawKey, 'AES-GCM', false, ['encrypt','decrypt']);
-  const expectedAppId = env.WEBFLOW_APPLICATION_ID;
-  const appId = expectedAppId || env.WEBFLOW_CLIENT_ID;
-  const creds = {client_id: env.WEBFLOW_CLIENT_ID, client_secret: env.WEBFLOW_CLIENT_SECRET};
+  const appId = env.WEBFLOW_APPLICATION_ID || env.WEBFLOW_CLIENT_ID;
   const ad = id => enc.encode(`webflow-installation/v1/${appId}/${id}`);
   const seal = async (id, token) => {
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -38,6 +30,21 @@ export async function createWebflowOAuth(env, store, fetcher = (input, init) => 
     const [iv, ciphertext] = encrypted.split('.');
     return dec.decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:unhex(iv), additionalData:ad(id)}, key, unhex(ciphertext)));
   };
+  return {seal,open};
+}
+
+export async function createWebflowOAuth(env, store, fetcher = (input, init) => globalThis.fetch(input, init), now = Date.now) {
+  const redirect = new URL(env.WEBFLOW_REDIRECT_URI);
+  const appUrl = new URL(env.APP_SUCCESS_URL);
+  const scopes = [...new Set(normalizeScopes(env.WEBFLOW_SCOPES))];
+  if (redirect.protocol !== 'https:' || appUrl.origin !== redirect.origin ||
+      [redirect, appUrl].some(url => url.username || url.password || url.search || url.hash) ||
+      redirect.pathname === appUrl.pathname || !env.WEBFLOW_CLIENT_ID || !env.WEBFLOW_CLIENT_SECRET ||
+      !scopes.length || !scopes.every(s => /^[a-z_]+:(read|write)$/.test(s)) ||
+      (!/^[a-f0-9]{64}$/i.test(env.TOKEN_KEY_HEX ?? '') && !/^[A-Za-z0-9]{48,128}$/.test(env.TOKEN_KEY ?? ''))) throw new Error('Missing or invalid OAuth configuration');
+  const {seal,open}=await createOAuthTokenCipher(env);
+  const expectedAppId=env.WEBFLOW_APPLICATION_ID;
+  const creds={client_id:env.WEBFLOW_CLIENT_ID,client_secret:env.WEBFLOW_CLIENT_SECRET};
   const requestWebflow = async (input, init) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);

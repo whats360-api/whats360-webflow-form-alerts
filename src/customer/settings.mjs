@@ -55,6 +55,7 @@ export async function customerSettingsStore(db,encryptionKey){
 async function reviewSettingsActor(request,env){
   if(!await reviewAuthenticated(request,env)||!settingsId(env.WEBFLOW_REVIEW_SITE_ID))return null;
   const siteId=env.WEBFLOW_REVIEW_SITE_ID;
+  if(await reconcileReviewSite(env,siteId)!=='active')return null;
   const rows=(await env.OAUTH_DB.prepare("SELECT id FROM installations WHERE site_ids=? AND workspace_ids='[]' LIMIT 2").bind(JSON.stringify([siteId])).all()).results;
   if(rows?.length!==1||typeof rows[0].id!=='string'||!rows[0].id.length)return null;
   return {installationId:rows[0].id,siteId};

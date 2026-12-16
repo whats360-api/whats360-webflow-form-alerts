@@ -63,6 +63,9 @@ export const edge = {
     if(['/form-delivery','/setup-test','/teardown-test','/webhooks/webflow'].includes(url.pathname))return handleTestForms(request,env);
     if(url.pathname==='/connected'&&request.method==='GET'){
       if(!await reviewAuthenticated(request,env))return showReviewForm(401);
+      const state=await reconcileReviewSite(env,env.WEBFLOW_REVIEW_SITE_ID).catch(()=> 'unknown');
+      if(state==='removed')return page('<h1>Webflow app was removed</h1><p>The stored credentials, settings, and delivery audit for this site were cleared from the app.</p><a href="/">Back to test page</a>');
+      if(state==='unknown')return page('<h1>Could not verify the Webflow connection.</h1><p>No settings were changed.</p><a href="/connected">Try again</a>',503);
       const r=await env.OAUTH_DB.prepare("SELECT COUNT(*) AS total FROM installations WHERE site_ids=? AND workspace_ids='[]'").bind(JSON.stringify([env.WEBFLOW_REVIEW_SITE_ID])).first();
       if(r?.total!==1)return page('<h1>Webflow connection status</h1><p>No single test connection is active.</p><a href="/">Back to test page</a>');
       const csrf=reviewHex(crypto.getRandomValues(new Uint8Array(24)));
@@ -75,11 +78,13 @@ export const edge = {
       const raw=await request.text();
       const csrf=raw.length<=256?new URLSearchParams(raw).get('csrf')??'':'';
       if(!/^[a-f0-9]{48}$/.test(csrf)||!request.headers.get('Cookie')?.split(/;\s*/).includes(`__Host-wf-disconnect-csrf=${csrf}`))return page('<h1>Invalid connection session.</h1>',400);
-      const rows=await env.OAUTH_DB.prepare("SELECT id FROM installations WHERE site_ids=? AND workspace_ids='[]' LIMIT 2").bind(JSON.stringify([env.WEBFLOW_REVIEW_SITE_ID])).all();
+      const rows=await env.OAUTH_DB.prepare("SELECT id,sealed_token FROM installations WHERE site_ids=? AND workspace_ids='[]' LIMIT 2").bind(JSON.stringify([env.WEBFLOW_REVIEW_SITE_ID])).all();
       if(rows.results?.length!==1)return page('<h1>No single test connection can be disconnected.</h1>',409);
       if(await env.OAUTH_DB.prepare('SELECT webhook_id FROM form_delivery_webhooks WHERE site_id=?').bind(env.WEBFLOW_REVIEW_SITE_ID).first())return page('<h1>Remove the test webhook before disconnecting.</h1><a href="/form-delivery">Form delivery test</a>',409);
       try {
-        const oauth=await createWebflowOAuth(env,d1Store(env.OAUTH_DB));
+        const store=d1Store(env.OAUTH_DB);
+        store.deleteInstallation=(installationId,sealedToken)=>purgeSiteInstallation(env.OAUTH_DB,{installationId,siteId:env.WEBFLOW_REVIEW_SITE_ID,sealedToken});
+        const oauth=await createWebflowOAuth(env,store);
         const {removed}=await oauth.disconnect(rows.results[0].id);
         if(!removed)return page('<h1>Disconnect did not finish.</h1><p>The stored record was not removed.</p>',502);
         return page('<h1>Test site disconnected</h1><p>Webflow access was revoked and the stored token record was removed.</p><a href="/">Back to test page</a>',200,{'Set-Cookie':'__Host-wf-disconnect-csrf=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict'});

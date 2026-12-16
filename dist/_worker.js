@@ -16,20 +16,12 @@ const cookie = (key, value, age) => `${key}=${value}; Path=/; Max-Age=${age}; Ht
 const post = (url, body) => [url, {method: 'POST', headers: {'Content-Type':'application/json', 'Accept':'application/json'}, body: JSON.stringify(body), redirect:'manual'}];
 const normalizeScopes = input => String(input ?? '').split(/[\s,]+/).filter(Boolean);
 
-async function createWebflowOAuth(env, store, fetcher = (input, init) => globalThis.fetch(input, init), now = Date.now) {
-  const redirect = new URL(env.WEBFLOW_REDIRECT_URI);
-  const appUrl = new URL(env.APP_SUCCESS_URL);
-  const scopes = [...new Set(normalizeScopes(env.WEBFLOW_SCOPES))];
-  if (redirect.protocol !== 'https:' || appUrl.origin !== redirect.origin ||
-      [redirect, appUrl].some(url => url.username || url.password || url.search || url.hash) ||
-      redirect.pathname === appUrl.pathname || !env.WEBFLOW_CLIENT_ID || !env.WEBFLOW_CLIENT_SECRET ||
-      !scopes.length || !scopes.every(s => /^[a-z_]+:(read|write)$/.test(s)) ||
-      (!/^[a-f0-9]{64}$/i.test(env.TOKEN_KEY_HEX ?? '') && !/^[A-Za-z0-9]{48,128}$/.test(env.TOKEN_KEY ?? ''))) throw new Error('Missing or invalid OAuth configuration');
+async function createOAuthTokenCipher(env){
+  if(!env.WEBFLOW_APPLICATION_ID&&!env.WEBFLOW_CLIENT_ID)throw new Error('App identity not configured');
+  if(!/^[a-f0-9]{64}$/i.test(env.TOKEN_KEY_HEX??'')&&!/^[A-Za-z0-9]{48,128}$/.test(env.TOKEN_KEY??''))throw new Error('Token key not configured');
   const rawKey = /^[a-f0-9]{64}$/i.test(env.TOKEN_KEY_HEX ?? '') ? unhex(env.TOKEN_KEY_HEX) : await crypto.subtle.digest('SHA-256', enc.encode(`whats360/token-v1/${env.TOKEN_KEY}`));
   const key = await crypto.subtle.importKey('raw', rawKey, 'AES-GCM', false, ['encrypt','decrypt']);
-  const expectedAppId = env.WEBFLOW_APPLICATION_ID;
-  const appId = expectedAppId || env.WEBFLOW_CLIENT_ID;
-  const creds = {client_id: env.WEBFLOW_CLIENT_ID, client_secret: env.WEBFLOW_CLIENT_SECRET};
+  const appId = env.WEBFLOW_APPLICATION_ID || env.WEBFLOW_CLIENT_ID;
   const ad = id => enc.encode(`webflow-installation/v1/${appId}/${id}`);
   const seal = async (id, token) => {
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -40,6 +32,21 @@ async function createWebflowOAuth(env, store, fetcher = (input, init) => globalT
     const [iv, ciphertext] = encrypted.split('.');
     return dec.decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:unhex(iv), additionalData:ad(id)}, key, unhex(ciphertext)));
   };
+  return {seal,open};
+}
+
+async function createWebflowOAuth(env, store, fetcher = (input, init) => globalThis.fetch(input, init), now = Date.now) {
+  const redirect = new URL(env.WEBFLOW_REDIRECT_URI);
+  const appUrl = new URL(env.APP_SUCCESS_URL);
+  const scopes = [...new Set(normalizeScopes(env.WEBFLOW_SCOPES))];
+  if (redirect.protocol !== 'https:' || appUrl.origin !== redirect.origin ||
+      [redirect, appUrl].some(url => url.username || url.password || url.search || url.hash) ||
+      redirect.pathname === appUrl.pathname || !env.WEBFLOW_CLIENT_ID || !env.WEBFLOW_CLIENT_SECRET ||
+      !scopes.length || !scopes.every(s => /^[a-z_]+:(read|write)$/.test(s)) ||
+      (!/^[a-f0-9]{64}$/i.test(env.TOKEN_KEY_HEX ?? '') && !/^[A-Za-z0-9]{48,128}$/.test(env.TOKEN_KEY ?? ''))) throw new Error('Missing or invalid OAuth configuration');
+  const {seal,open}=await createOAuthTokenCipher(env);
+  const expectedAppId=env.WEBFLOW_APPLICATION_ID;
+  const creds={client_id:env.WEBFLOW_CLIENT_ID,client_secret:env.WEBFLOW_CLIENT_SECRET};
   const requestWebflow = async (input, init) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
@@ -359,9 +366,10 @@ async function handleTestForms(request,env){
     }catch{return page('<h1>Delivery temporarily unavailable.</h1>',503);}
   }
   if(!await reviewAuthenticated(request,env))return showReviewForm(401);
-  const ready=validSettings(providerConfig(env));
+  const ready=env.WHATS360_TEST_ARMING_ENABLED==='1'&&validSettings(providerConfig(env));
   if(url.pathname==='/form-delivery'&&request.method==='GET'){
     const testKey=`review/${site}`;
+    await pruneDeliveryAudit(env.OAUTH_DB);
     const outcome=await env.OAUTH_DB.prepare("SELECT status, reason FROM form_delivery_attempts WHERE site_id=? ORDER BY (status IN ('sent','uncertain','failed','sending')) DESC, updated_at DESC LIMIT 1").bind(site).first();
     const budget=await env.OAUTH_DB.prepare('SELECT attempts_left FROM form_delivery_test_budget WHERE installation_id=?').bind(testKey).first();
     const webhook=await env.OAUTH_DB.prepare('SELECT webhook_id FROM form_delivery_webhooks WHERE site_id=?').bind(site).first();
@@ -525,6 +533,7 @@ async function customerSettingsStore(db,encryptionKey){
 async function reviewSettingsActor(request,env){
   if(!await reviewAuthenticated(request,env)||!settingsId(env.WEBFLOW_REVIEW_SITE_ID))return null;
   const siteId=env.WEBFLOW_REVIEW_SITE_ID;
+  if(await reconcileReviewSite(env,siteId)!=='active')return null;
   const rows=(await env.OAUTH_DB.prepare("SELECT id FROM installations WHERE site_ids=? AND workspace_ids='[]' LIMIT 2").bind(JSON.stringify([siteId])).all()).results;
   if(rows?.length!==1||typeof rows[0].id!=='string'||!rows[0].id.length)return null;
   return {installationId:rows[0].id,siteId};
@@ -613,6 +622,60 @@ async function handleCustomerGuide(request,env){
 }
 
 
+const retentionDays=7;
+const retentionWindow=retentionDays*24*60*60*1000;
+const retentionSiteId=x=>typeof x==='string'&&/^[a-f0-9]{24}$/i.test(x);
+
+async function purgeSiteInstallation(db,{installationId,siteId,sealedToken}){
+  if(!retentionSiteId(siteId)||typeof installationId!=='string'||!installationId||typeof sealedToken!=='string'||!sealedToken)return false;
+  const owner=JSON.stringify([siteId]),testKey=`review/${siteId}`;
+  const guard="EXISTS (SELECT 1 FROM installations WHERE id=? AND sealed_token=? AND site_ids=? AND workspace_ids='[]')";
+  const ownerValues=[installationId,sealedToken,owner];
+  const unique=`(SELECT COUNT(*) FROM installations WHERE site_ids=? AND workspace_ids='[]')=1`;
+  const statements=[
+    db.prepare(`DELETE FROM form_delivery_attempts WHERE site_id=? AND ${guard} AND ${unique}`).bind(siteId,...ownerValues,owner),
+    db.prepare(`DELETE FROM form_delivery_test_budget WHERE installation_id=? AND ${guard} AND ${unique}`).bind(testKey,...ownerValues,owner),
+    db.prepare(`DELETE FROM form_delivery_webhooks WHERE installation_id=? AND site_id=? AND ${guard}`).bind(installationId,siteId,...ownerValues),
+    db.prepare(`DELETE FROM form_delivery_settings WHERE installation_id=? AND site_id=? AND ${guard}`).bind(installationId,siteId,...ownerValues),
+    db.prepare(`DELETE FROM customer_settings WHERE installation_id=? AND site_id=? AND ${guard}`).bind(installationId,siteId,...ownerValues),
+    db.prepare("DELETE FROM installations WHERE id=? AND sealed_token=? AND site_ids=? AND workspace_ids='[]'").bind(...ownerValues),
+  ];
+  const results=await db.batch(statements);
+  return results.at(-1)?.meta?.changes===1;
+}
+async function pruneDeliveryAudit(db,now=Date.now()){
+  // Do not prune pending OAuth state except by its exact TTL. Keep no recipient or message in audit.
+  await db.batch([
+    db.prepare('DELETE FROM form_delivery_attempts WHERE updated_at<?').bind(now-retentionWindow),
+    db.prepare('DELETE FROM oauth_states WHERE expires_at<=?').bind(now),
+  ]);
+}
+async function getInstallationGrantStatus(token,fetcher=(...args)=>globalThis.fetch(...args)){
+  const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),6000);
+  try{
+    const r=await fetcher('https://api.webflow.com/v2/token/introspect',{method:'GET',headers:{Authorization:`Bearer ${token}`,Accept:'application/json'},redirect:'manual',signal:abort.signal});
+    if(r.status===401)return 'revoked';
+    if(r.ok)return 'active';
+    // 403, 429, redirects and upstream outages do not prove revocation.
+    return 'unknown';
+  }catch{return 'unknown';}finally{clearTimeout(timer);}
+}
+async function reconcileReviewSite(env,siteId,fetcher){
+  if(!retentionSiteId(siteId)||siteId!==env.WEBFLOW_REVIEW_SITE_ID)return 'unknown';
+  const db=env.OAUTH_DB;
+  const {results}=await db.prepare("SELECT id,sealed_token FROM installations WHERE site_ids=? AND workspace_ids='[]' LIMIT 2").bind(JSON.stringify([siteId])).all();
+  if(!results?.length)return 'no_connection';
+  if(results.length!==1)return 'unknown';
+  const r=results[0];
+  const cipher=await createOAuthTokenCipher(env);
+  const token=await cipher.open(r.id,r.sealed_token);
+  const status=await getInstallationGrantStatus(token,fetcher);
+  if(status!=='revoked')return status;
+  const removed=await purgeSiteInstallation(db,{installationId:r.id,siteId,sealedToken:r.sealed_token});
+  return removed?'removed':'unknown';
+}
+
+
 const reviewCookie='__Host-wf-review';
 const bytes = value => new TextEncoder().encode(value);
 const reviewHex = array => Array.from(new Uint8Array(array), n => n.toString(16).padStart(2,'0')).join('');
@@ -678,6 +741,9 @@ const edge = {
     if(['/form-delivery','/setup-test','/teardown-test','/webhooks/webflow'].includes(url.pathname))return handleTestForms(request,env);
     if(url.pathname==='/connected'&&request.method==='GET'){
       if(!await reviewAuthenticated(request,env))return showReviewForm(401);
+      const state=await reconcileReviewSite(env,env.WEBFLOW_REVIEW_SITE_ID).catch(()=> 'unknown');
+      if(state==='removed')return page('<h1>Webflow app was removed</h1><p>The stored credentials, settings, and delivery audit for this site were cleared from the app.</p><a href="/">Back to test page</a>');
+      if(state==='unknown')return page('<h1>Could not verify the Webflow connection.</h1><p>No settings were changed.</p><a href="/connected">Try again</a>',503);
       const r=await env.OAUTH_DB.prepare("SELECT COUNT(*) AS total FROM installations WHERE site_ids=? AND workspace_ids='[]'").bind(JSON.stringify([env.WEBFLOW_REVIEW_SITE_ID])).first();
       if(r?.total!==1)return page('<h1>Webflow connection status</h1><p>No single test connection is active.</p><a href="/">Back to test page</a>');
       const csrf=reviewHex(crypto.getRandomValues(new Uint8Array(24)));
@@ -690,11 +756,13 @@ const edge = {
       const raw=await request.text();
       const csrf=raw.length<=256?new URLSearchParams(raw).get('csrf')??'':'';
       if(!/^[a-f0-9]{48}$/.test(csrf)||!request.headers.get('Cookie')?.split(/;\s*/).includes(`__Host-wf-disconnect-csrf=${csrf}`))return page('<h1>Invalid connection session.</h1>',400);
-      const rows=await env.OAUTH_DB.prepare("SELECT id FROM installations WHERE site_ids=? AND workspace_ids='[]' LIMIT 2").bind(JSON.stringify([env.WEBFLOW_REVIEW_SITE_ID])).all();
+      const rows=await env.OAUTH_DB.prepare("SELECT id,sealed_token FROM installations WHERE site_ids=? AND workspace_ids='[]' LIMIT 2").bind(JSON.stringify([env.WEBFLOW_REVIEW_SITE_ID])).all();
       if(rows.results?.length!==1)return page('<h1>No single test connection can be disconnected.</h1>',409);
       if(await env.OAUTH_DB.prepare('SELECT webhook_id FROM form_delivery_webhooks WHERE site_id=?').bind(env.WEBFLOW_REVIEW_SITE_ID).first())return page('<h1>Remove the test webhook before disconnecting.</h1><a href="/form-delivery">Form delivery test</a>',409);
       try {
-        const oauth=await createWebflowOAuth(env,d1Store(env.OAUTH_DB));
+        const store=d1Store(env.OAUTH_DB);
+        store.deleteInstallation=(installationId,sealedToken)=>purgeSiteInstallation(env.OAUTH_DB,{installationId,siteId:env.WEBFLOW_REVIEW_SITE_ID,sealedToken});
+        const oauth=await createWebflowOAuth(env,store);
         const {removed}=await oauth.disconnect(rows.results[0].id);
         if(!removed)return page('<h1>Disconnect did not finish.</h1><p>The stored record was not removed.</p>',502);
         return page('<h1>Test site disconnected</h1><p>Webflow access was revoked and the stored token record was removed.</p><a href="/">Back to test page</a>',200,{'Set-Cookie':'__Host-wf-disconnect-csrf=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict'});
