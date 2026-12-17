@@ -1,0 +1,168 @@
+{
+  "entity": {
+    "name": "Whats360 Order Alerts",
+    "platform": "Webflow Marketplace",
+    "platformType": "Data Client",
+    "version": "0.1.0-review",
+    "languages": ["en", "ar"],
+    "publisherAccount": "info@whats360.live",
+    "publisherPluginNumber": 21,
+    "status": "in_review",
+    "review": {
+      "submittedAt": "2026-12-17T00:23:00+02:00",
+      "reference": "9652cb49-4f18-4689-8f9f-839292805a84",
+      "window": "10 to 15 business days",
+      "changePath": "Publish, then Upload Bundle for Review; the review continues on the same email thread"
+    },
+    "urls": {
+      "app": "https://whats360-form-alerts.pages.dev/",
+      "repository": "https://github.com/whats360-api/whats360-webflow-form-alerts",
+      "installPage": "https://affiegy.com/whats360-plugins/webflow-app/",
+      "documentation": "https://affiegy.com/whats360-plugins/webflow-guide/",
+      "privacy": "https://whats360.live/privacy",
+      "terms": "https://affiegy.com/whats360-plugins/policies/",
+      "support": "https://whats360.live/user/tickets",
+      "testSite": "https://whats360-webflow-oauth-test.webflow.io/"
+    },
+    "permissions": {
+      "scopes": [
+        {"scope": "forms:read", "why": "Read form submissions and list the site's forms."},
+        {"scope": "sites:read", "why": "Read the site name and its webhooks."},
+        {"scope": "sites:write", "why": "Register and remove the form webhook."}
+      ],
+      "grantTarget": "one site",
+      "workspaceAccess": false
+    },
+    "screens": [
+      {
+        "id": "review-gate",
+        "path": "/",
+        "title": {"en": "Review access code", "ar": "كود المراجعة"},
+        "purpose": "Sign in to the review build with the code supplied by Whats360.",
+        "fields": [{"name": "Review access code", "type": "password", "required": true}],
+        "actions": [{"label": "Continue", "method": "POST /review", "effect": "Sets a signed session cookie for 15 minutes."}],
+        "stores": "nothing"
+      },
+      {
+        "id": "home",
+        "path": "/",
+        "title": {"en": "Webflow connection test", "ar": "اختبار اتصال Webflow"},
+        "purpose": "Entry point after sign-in.",
+        "fields": [],
+        "actions": [
+          {"label": "Connect Webflow", "method": "GET /oauth/install", "effect": "Opens the Webflow consent screen."},
+          {"label": "Connection status", "method": "GET /connected", "effect": "Shows the connected site or an empty state."},
+          {"label": "Setup guide", "method": "GET /guide", "effect": "Opens the in-app guide."}
+        ],
+        "stores": "nothing"
+      },
+      {
+        "id": "consent",
+        "path": "webflow.com OAuth screen",
+        "title": {"en": "Approve access", "ar": "الموافقة على الصلاحيات"},
+        "purpose": "Webflow asks the user to approve the three scopes for one site.",
+        "fields": [],
+        "actions": [
+          {"label": "Approve", "method": "GET /oauth/callback", "effect": "Stores the installation and site grant."},
+          {"label": "Cancel", "method": "GET /oauth/callback", "effect": "Returns without a grant; nothing is stored."}
+        ],
+        "stores": "installation row and site grant on approval"
+      },
+      {
+        "id": "connection",
+        "path": "/connected",
+        "title": {"en": "Webflow connection status", "ar": "حالة اتصال Webflow"},
+        "purpose": "Shows the one connected site, or that no connection is active.",
+        "fields": [],
+        "actions": [
+          {"label": "Disconnect test site", "method": "POST /disconnect", "effect": "Revokes the grant and clears this site's rows."}
+        ],
+        "stores": "nothing"
+      },
+      {
+        "id": "settings",
+        "path": "/settings",
+        "title": {"en": "Delivery settings", "ar": "إعدادات الإرسال"},
+        "purpose": "Where the alert goes and what it says, for the connected site only.",
+        "fields": [
+          {"name": "Whats360 API token", "type": "password", "rule": "64 hexadecimal characters", "stored": "encrypted, never shown again"},
+          {"name": "Device or sender ID", "type": "text", "rule": "up to 100 characters, letters, digits, dot, underscore, hyphen", "stored": "encrypted"},
+          {"name": "Destination WhatsApp number", "type": "tel", "rule": "international format, plus sign then 8 to 15 digits", "stored": "encrypted"},
+          {"name": "Message template", "type": "textarea", "rule": "up to 700 characters, only {{form_name}} as a placeholder", "stored": "encrypted"},
+          {"name": "Enable alerts when a verified sender is available", "type": "checkbox", "rule": "off in the review build", "stored": "encrypted"}
+        ],
+        "actions": [
+          {"label": "Save settings", "method": "POST /settings", "effect": "Validates fields, verifies the sender with Whats360, writes one encrypted row with a revision number."},
+          {"label": "Remove saved token", "method": "POST /settings", "effect": "Clears the stored token; delivery cannot run until a new token is saved."}
+        ],
+        "stores": "one encrypted settings row per site"
+      },
+      {
+        "id": "replies",
+        "path": "/replies",
+        "title": {"en": "WhatsApp replies", "ar": "ردود واتساب"},
+        "purpose": "Will list replies to alerts from this site. Collection is off in the review build.",
+        "fields": [],
+        "actions": [],
+        "stores": "nothing"
+      },
+      {
+        "id": "delivery-test",
+        "path": "/form-delivery",
+        "title": {"en": "Webflow form delivery test", "ar": "اختبار إرسال النموذج"},
+        "purpose": "Reviewer screen for the single live delivery that proves the pipeline.",
+        "fields": [],
+        "actions": [
+          {"label": "Register form and arm one approved send", "method": "POST /form-delivery", "effect": "Registers the signed webhook and arms one attempt."},
+          {"label": "Disable test and remove webhook", "method": "POST /form-delivery", "effect": "Removes the webhook and zeroes the budget."}
+        ],
+        "stores": "webhook pointer, one-attempt budget, audit row"
+      },
+      {
+        "id": "guide",
+        "path": "/guide",
+        "title": {"en": "Setup guide", "ar": "دليل الإعداد"},
+        "purpose": "The in-app setup guide in English and Arabic, reachable from every signed-in page.",
+        "fields": [],
+        "actions": [
+          {"label": "English / العربية", "method": "GET /guide?lang=ar", "effect": "Switches the guide language."}
+        ],
+        "stores": "nothing"
+      }
+    ],
+    "data": {
+      "stored": [
+        "installation row and site grant",
+        "encrypted customer settings (token, device ID, destination number, template, preference)",
+        "webhook pointer and one-attempt test budget",
+        "audit rows: event digest, status, reason, attempt count, timestamps"
+      ],
+      "notStored": [
+        "form answers",
+        "message text sent to Whats360",
+        "recipient number in the audit log",
+        "ordinary WhatsApp conversations"
+      ],
+      "retentionDays": 7,
+      "inboundTimestampWindowMinutes": 5,
+      "deletionTriggers": [
+        "Webflow confirms the site grant is revoked",
+        "dashboard uninstall detected on the next protected page",
+        "Disconnect test site in the app"
+      ]
+    },
+    "provider": {
+      "name": "Whats360",
+      "credential": "customer-supplied API token",
+      "sender": "customer device ID",
+      "sharedSender": false,
+      "tokenFallback": false
+    }
+  },
+  "export": {
+    "generatedAt": "2026-12-17T06:00:00+02:00",
+    "generatedFrom": "manifest.json, docs/screens/*.md, docs/in-app-guide.*.md",
+    "redaction": "No API keys, tokens, passwords, phone numbers, site IDs, installation IDs, email addresses of individuals or review codes. Placeholder example numbers only.",
+    "note": "Regenerate this file whenever the manifest or the screen docs change."
+  }
+}
