@@ -3,12 +3,63 @@
   "version": "0.1.0-review",
   "platform": "Webflow",
   "appType": "Data Client",
-  "status": "Review environment; live form-to-WhatsApp delivery proved once; not submitted",
-  "oauth": {"scopes": ["forms:read", "sites:read", "sites:write"], "grantTarget": "one site, no workspace"},
-  "routes": {"install": "/oauth/install", "callback": "/oauth/callback", "connection": "/connected", "settings": "/settings", "replies": "/replies", "guide": "/guide", "deliveryTest": "/form-delivery", "disconnect": "/disconnect"},
-  "provider": "Customer-supplied Whats360 API token and linked sender ID; no shared sender or token fallback",
+  "status": "In review. The Marketplace form was submitted on 17 December 2026 and no public listing page exists until Webflow approves the app.",
+  "review": {
+    "submittedAt": "2026-12-17T00:23:00+02:00",
+    "reference": "9652cb49-4f18-4689-8f9f-839292805a84",
+    "account": "info@whats360.live",
+    "publisherPluginNumber": 21,
+    "window": "10 to 15 business days. The decision and any reviewer notes arrive by email on the same submission thread.",
+    "changePath": "Publish, then Upload Bundle for Review in the app settings. The review continues on the same email thread."
+  },
+  "urls": {
+    "app": "https://whats360-form-alerts.pages.dev/",
+    "repo": "https://github.com/whats360-api/whats360-webflow-form-alerts",
+    "installPage": "https://affiegy.com/whats360-plugins/webflow-app/",
+    "docsPage": "https://affiegy.com/whats360-plugins/webflow-guide/",
+    "privacy": "https://whats360.live/privacy",
+    "terms": "https://affiegy.com/whats360-plugins/policies/",
+    "support": "https://whats360.live/user/tickets",
+    "testSite": "https://whats360-webflow-oauth-test.webflow.io/"
+  },
+  "oauth": {
+    "scopes": ["forms:read", "sites:read", "sites:write"],
+    "grantTarget": "one site, no workspace"
+  },
+  "routes": {
+    "reviewGate": "/",
+    "reviewSubmit": "/review",
+    "install": "/oauth/install",
+    "callback": "/oauth/callback",
+    "connection": "/connected",
+    "settings": "/settings",
+    "replies": "/replies",
+    "guide": "/guide",
+    "deliveryTest": "/form-delivery",
+    "disconnect": "/disconnect",
+    "health": "/healthz",
+    "readiness": "/readyz"
+  },
+  "provider": "Customer-supplied Whats360 API token and linked device ID. No shared sender and no token fallback.",
   "icon": "assets/marketplace-icon.png",
+  "iconSvg": "assets/marketplace-icon.svg",
   "localization": ["en", "ar"],
-  "outbound": "Single-use live proof; customer alerts disabled in review",
-  "inbound": "Authenticated view; ingestion disabled pending provider reply correlation"
+  "docs": {
+    "listing": "docs/listing.md",
+    "entityExport": "docs/app-entity.json",
+    "screensEn": [
+      "docs/screens/connection.md",
+      "docs/screens/settings.md",
+      "docs/screens/replies.md",
+      "docs/screens/delivery-test.md",
+      "docs/screens/uninstall-and-retention.md"
+    ],
+    "screensAr": "docs/screens/ar.md",
+    "guideEn": "docs/in-app-guide.en.md",
+    "guideAr": "docs/in-app-guide.ar.md",
+    "guidePdf": "docs/pdf/Whats360-Order-Alerts-Webflow-AR.pdf",
+    "publishLog": "docs/publish-log.md"
+  },
+  "outbound": "Alerts are off in the review environment. One live staging delivery was made and confirmed on the receiving handset. The single-use test budget is spent.",
+  "inbound": "Reply collection is disabled. The reviewer screen shows the connection state and an empty list, and the provider contract for correlating a reply with an alert from one site is not verified yet."
 }
