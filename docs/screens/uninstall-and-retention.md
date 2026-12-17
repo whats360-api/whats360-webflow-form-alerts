@@ -1,5 +1,30 @@
 # Uninstall and audit retention | إلغاء التثبيت والاحتفاظ بالسجل
 
-**English:** After Webflow returns a confirmed unauthorized status for this site's stored grant, the app deletes the grant, customer settings, relay settings, webhook pointer, test budget and audit rows for that site. Dashboard uninstall was tested; reopening the app detected revocation and the database showed all six counts at zero. App disconnect also clears site data after revoking the grant. A network failure, rate limit or ambiguous provider response does not trigger deletion. The audit holds event digest, status, reason, attempt count and timestamps, rather than a recipient, message or form answer. The expiration cutoff is seven days. The background Worker is separate from the Pages project and must be deployed and tested before promising automatic deletion for an unattended site.
+This page describes what the app deletes when a site leaves, and what it keeps and for how long.
 
-**العربية:** لما Webflow يؤكد إلغاء صلاحية الموقع، التطبيق بيمسح صلاحية الربط، إعدادات العميل، إعدادات الإرسال، وسجل الـwebhook، وميزانية الاختبار وسجل المحاولات للموقع ده. اتجرب إلغاء التثبيت من لوحة Webflow، وبعد فتح التطبيق تأكد الإلغاء وكانت السجلات الستة فاضية. فصل الاتصال من داخل التطبيق بيمسح البيانات بعد إلغاء الصلاحية. فشل الشبكة أو تجاوز حد الطلبات مش معناه إلغاء الاتصال ومش بيمسح البيانات. السجل فيه بصمة للنموذج وحالة المحاولة وتوقيتها، مش رقم واتساب أو رسالة أو إجابات نموذج. مدة صلاحية السجل سبعة أيام. لازم نتحقق من تشغيل الحذف في الخلفية قبل الاعتماد عليه من غير فتح التطبيق.
+## What deletes a site's data
+
+| Trigger | What happens |
+| --- | --- |
+| Dashboard uninstall in Webflow | The next protected page checks the grant, sees Webflow's confirmed unauthorized status, and deletes the site's rows |
+| `Disconnect test site` in the app | Revokes the grant, then clears the same rows |
+| A revoked or expired token at Webflow | Treated the same way as an uninstall, once Webflow confirms it |
+
+**English:** Deletion covers the installation grant, customer settings, relay settings, the webhook pointer, the test budget and the audit rows for that site. A dashboard uninstall was tested: reopening the app detected the revocation and all six counts read zero for that site. A network failure, a rate limit or an ambiguous provider answer does not trigger deletion, because the app only acts on a confirmed status.
+
+**العربية:** الحذف بيشمل صلاحية التركيب، وإعدادات العميل، وإعدادات الإرسال، ومؤشر الـwebhook، وميزانية الاختبار، وسجل المحاولات للموقع ده. إلغاء التثبيت من لوحة Webflow اتجرب: فتح التطبيق بعدها كشف الإلغاء، والعدادات الستة كانت صفر للموقع. فشل الشبكة أو تجاوز حد الطلبات أو رد غير واضح مش بيعمل حذف، لأن التطبيق بيتصرف على حالة مؤكدة بس.
+
+## What the audit keeps
+
+- Event digest, status, reason, attempt count and timestamps.
+- Not the recipient number, not the message text and not the form answers.
+- The cutoff is seven days; older rows are pruned.
+- An inbound webhook timestamp must be within five minutes of the event to be accepted.
+
+**العربية:** السجل فيه بصمة الحدث والحالة والسبب وعدد المحاولات والتوقيت. مش فيه رقم المستلم ولا نص الرسالة ولا إجابات النموذج. المدة سبعة أيام وبعدها بيتمسح. وتوقيت الـwebhook الوارد لازم يكون خلال خمس دقايق من الحدث وإلا بيترفض.
+
+## Known limit
+
+**English:** The scheduled pruning runs in a separate Worker from the Pages project. It must be deployed and verified before automatic deletion can be promised for a site nobody opens. Until then, deletion happens on the next protected page visit.
+
+**العربية:** المسح المجدول بيشتغل في Worker منفصل عن مشروع Pages. لازم يتنشر ويتأكد قبل ما نضمن الحذف التلقائي لموقع محدش بيفتحه. لحد ساعتها، الحذف بيحصل عند أول زيارة لصفحة محمية.
